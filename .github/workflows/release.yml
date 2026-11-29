@@ -411,7 +411,7 @@ jobs:
           path: "croc-web_*.tar.gz"
 
   sign-windows-amd64:
-    name: Sign Windows 64-bit release
+    name: Sign Windows 64-bit release (when configured)
     needs: build
     runs-on: windows-latest
     steps:
@@ -436,7 +436,21 @@ jobs:
             throw "Expected exactly one executable named croc.exe, found: $($executables.FullName -join ', ')."
           }
 
+      - name: Check signing configuration
+        id: signing
+        shell: bash
+        env:
+          AZURE_CODE_SIGNING_ENDPOINT: ${{ secrets.AZURE_CODE_SIGNING_ENDPOINT }}
+        run: |
+          if [[ -n "${AZURE_CODE_SIGNING_ENDPOINT}" ]]; then
+            echo "enabled=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::warning::Azure Trusted Signing secrets are not set; releasing the Windows 64-bit archive unsigned."
+            echo "enabled=false" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Sign Windows 64-bit binary
+        if: steps.signing.outputs.enabled == 'true'
         uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -451,6 +465,7 @@ jobs:
           timestamp-digest: SHA256
 
       - name: Verify signature and recreate archive
+        if: steps.signing.outputs.enabled == 'true'
         # PowerShell 7: Windows PowerShell 5.1 Compress-Archive writes backslash entry names.
         shell: pwsh
         run: |
@@ -485,10 +500,18 @@ jobs:
           }
 
       - name: Upload signed Windows 64-bit artifact
+        if: steps.signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: build-Windows-64bit
           path: "croc_*_Windows-64bit.zip"
+
+      - name: Upload unsigned Windows 64-bit artifact
+        if: steps.signing.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-Windows-64bit
+          path: "unsigned/croc_*_Windows-64bit.zip"
 
   linux-packages:
     name: Package and verify all Linux targets
