@@ -76,10 +76,10 @@ def inspect_package(path, target, v, destination):
         require(metadata.splitlines() == ["akesi", v, "1", target["rpm"], "MIT"], f"{path}: {metadata}")
         require("ca-certificates" in command("rpm", "-qp", "--requires", str(path)).splitlines(), f"{path}: no CA dependency")
         require(not command("rpm", "-qp", "--scripts", str(path)), f"{path}: unexpected install script")
-        listing = command("rpm", "-qp", "--qf", "[%{FILENAMES}\t%{FILEMODES}\t%{FILEUSERNAME}\t%{FILEGROUPNAME}\t%{FILELINKTOS}\n]", str(path))
+        listing = command("rpm", "-qp", "--qf", "[%{FILENAMES}\t%{FILELINKTOS}\t%{FILEMODES}\t%{FILEUSERNAME}\t%{FILEGROUPNAME}\n]", str(path))
         actual = set()
         for line in listing.splitlines():
-            name, mode, user, group, link = line.split("\t")
+            name, link, mode, user, group = line.split("\t")
             name = name.lstrip("/")
             mode = int(mode)
             require(user == group == "root", f"{path}: owner: {name}")
