@@ -44,7 +44,7 @@ func storeOriginFromWebURL(c *cli.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return parsed.Scheme + "://" + parsed.Host, nil
+	return (&url.URL{Scheme: parsed.Scheme, Host: parsed.Host}).String(), nil
 }
 
 type storeReceipt struct {
