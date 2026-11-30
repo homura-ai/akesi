@@ -2,4 +2,4 @@
 package version
 
 // Value is the current akesi release version.
-const Value = "0.0.0"
+const Value = "0.0.1"
