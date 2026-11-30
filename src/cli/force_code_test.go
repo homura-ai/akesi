@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/schollz/croc/v11/internal/cli"
+	"github.com/homura-ai/akesi/internal/cli"
 	"github.com/stretchr/testify/require"
 )
 
@@ -57,9 +57,9 @@ func TestWriteForcedCommandLineCodeWarning(t *testing.T) {
 func TestForceFlagParsesForReceiveAndSend(t *testing.T) {
 	isolateConfigDir(t)
 	for _, args := range [][]string{
-		{"croc", "-f", "film-alibi-jet"},
-		{"croc", "--force", "film-alibi-jet"},
-		{"croc", "-f", "send", "--code", "film-alibi-jet", "file.txt"},
+		{"akesi", "-f", "film-alibi-jet"},
+		{"akesi", "--force", "film-alibi-jet"},
+		{"akesi", "-f", "send", "--code", "film-alibi-jet", "file.txt"},
 	} {
 		app := newApp()
 		var force bool
@@ -82,14 +82,14 @@ func TestUnixReceiveRefusesCommandLineCodeWithoutForce(t *testing.T) {
 		t.Skip("UNIX-only restriction")
 	}
 	classicFile := isolateConfigDir(t)
-	unsetEnv(t, "CROC_SECRET")
-	t.Setenv("CROC_DO_CHECK", "0")
+	unsetEnv(t, "AKESI_SECRET")
+	t.Setenv("AKESI_DO_CHECK", "0")
 
 	stdout, stderr := captureStdoutStderr(t, func() {
-		require.NoError(t, newApp().Run([]string{"croc", "--ignore-stdin", "film-alibi-jet"}))
+		require.NoError(t, newApp().Run([]string{"akesi", "--ignore-stdin", "film-alibi-jet"}))
 	})
 	require.Contains(t, stdout, "does not accept receive codes on the UNIX")
-	require.Contains(t, stdout, "croc -f 'film-alibi-jet'")
+	require.Contains(t, stdout, "akesi -f 'film-alibi-jet'")
 	require.NotContains(t, stderr, forcedCommandLineCodeWarning)
 	require.NoFileExists(t, classicFile)
 }
@@ -99,8 +99,8 @@ func TestUnixReceiveAcceptsCommandLineCodeWithForce(t *testing.T) {
 		t.Skip("UNIX-only restriction")
 	}
 	classicFile := isolateConfigDir(t)
-	unsetEnv(t, "CROC_SECRET")
-	t.Setenv("CROC_DO_CHECK", "0")
+	unsetEnv(t, "AKESI_SECRET")
+	t.Setenv("AKESI_DO_CHECK", "0")
 	t.Chdir(t.TempDir())
 
 	stdout, stderr := runForcedReceive(t, "film-alibi-jet")
@@ -109,21 +109,21 @@ func TestUnixReceiveAcceptsCommandLineCodeWithForce(t *testing.T) {
 	require.NoFileExists(t, classicFile)
 }
 
-func TestForcedStoredLinkYieldsToCrocSecret(t *testing.T) {
+func TestForcedStoredLinkYieldsToAkesiSecret(t *testing.T) {
 	if os.PathSeparator != '/' {
 		t.Skip("UNIX-only restriction")
 	}
 	isolateConfigDir(t)
-	t.Setenv("CROC_SECRET", "film-alibi-jet")
-	unsetEnv(t, "CROC_STORE_TOKEN")
-	t.Setenv("CROC_DO_CHECK", "0")
+	t.Setenv("AKESI_SECRET", "film-alibi-jet")
+	unsetEnv(t, "AKESI_STORE_TOKEN")
+	t.Setenv("AKESI_DO_CHECK", "0")
 	t.Chdir(t.TempDir())
 
 	_, stderr := runForcedReceive(t, "croc-store-v1.not-a-real-link")
 	require.NotContains(t, stderr, forcedCommandLineCodeWarning)
 }
 
-// runForcedReceive runs `croc -f <code>` with a cancelled context, which stops
+// runForcedReceive runs `akesi -f <code>` with a cancelled context, which stops
 // the transfer right after the code has been chosen; only the code handling is
 // under test.
 func runForcedReceive(t *testing.T, code string) (string, string) {
@@ -134,7 +134,7 @@ func runForcedReceive(t *testing.T, code string) (string, string) {
 	return captureStdoutStderr(t, func() {
 		go func() {
 			defer close(done)
-			_ = newApp().RunContext(ctx, []string{"croc", "-f", "--ignore-stdin", "--disable-clipboard", "--relay", "127.0.0.1:1", code})
+			_ = newApp().RunContext(ctx, []string{"akesi", "-f", "--ignore-stdin", "--disable-clipboard", "--relay", "127.0.0.1:1", code})
 		}()
 		select {
 		case <-done:
@@ -147,7 +147,7 @@ func runForcedReceive(t *testing.T, code string) (string, string) {
 func isolateConfigDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("CROC_CONFIG_DIR", dir)
+	t.Setenv("AKESI_CONFIG_DIR", dir)
 	return filepath.Join(dir, "classic_enabled")
 }
 
@@ -175,6 +175,6 @@ func captureStdoutStderr(t *testing.T, run func()) (string, string) {
 }
 
 func TestUnixCodeHintsMentionForce(t *testing.T) {
-	require.Contains(t, unixSendCodeMessage, "croc -f send --code **** file.txt")
+	require.Contains(t, unixSendCodeMessage, "akesi -f send --code **** file.txt")
 	require.Contains(t, formatUnixSSHCodeMessage("acid-acorn-acre-acts-ahead-alien", "", "", false), "add -f before ssh")
 }

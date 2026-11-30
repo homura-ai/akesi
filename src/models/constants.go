@@ -8,8 +8,8 @@ import (
 	"path"
 	"time"
 
-	log "github.com/schollz/croc/v11/src/logger"
-	"github.com/schollz/croc/v11/src/utils"
+	log "github.com/homura-ai/akesi/src/logger"
+	"github.com/homura-ai/akesi/src/utils"
 )
 
 // TCP_BUFFER_SIZE is the maximum packet size
@@ -17,7 +17,7 @@ const TCP_BUFFER_SIZE = 1024 * 64
 
 // Default relay addresses retain their hostnames until dialing so proxies can
 // resolve them remotely. DEFAULT_RELAY can be overridden using --relay.
-// DEFAULT_WEB_URL is the croc-web origin used for browser links and can be
+// DEFAULT_WEB_URL is the akesi-web origin used for browser links and can be
 // overridden using --web-url.
 var (
 	DEFAULT_RELAY      = "croc.schollz.com:9009"
