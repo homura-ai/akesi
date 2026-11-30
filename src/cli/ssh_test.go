@@ -114,11 +114,29 @@ func TestWebURLSetting(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "http://127.0.0.1:9014", got)
 	})
-	for _, invalid := range []string{"akesi.meowc.at", "ftp://akesi.meowc.at", "https://", "https://a.example/?x=1", "https://a.example/#ssh", "https://user@a.example"} {
+	for _, invalid := range []string{"akesi.meowc.at", "ftp://akesi.meowc.at", "https://", "https://a.example/?x=1", "https://a.example/#ssh", "https://a.example/?", "https://a.example#", "https://:443", "///", "https://user@a.example"} {
 		t.Run("rejects "+invalid, func(t *testing.T) {
 			t.Setenv("CROC_WEB_URL", "")
 			_, err := run(t, "--web-url", invalid)
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestStoreOriginFromWebURL(t *testing.T) {
+	t.Setenv("CROC_WEB_URL", "https://files.example/croc/")
+	t.Setenv("CROC_STORE_URL", "")
+	var got string
+	app := newApp()
+	for _, command := range app.Commands {
+		if command.Name == "store" {
+			command.Action = func(ctx *cli.Context) error {
+				var err error
+				got, err = storeOriginFromWebURL(ctx)
+				return err
+			}
+		}
+	}
+	require.NoError(t, app.Run([]string{"croc", "store", "file"}))
+	require.Equal(t, "https://files.example", got)
 }

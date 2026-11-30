@@ -12,7 +12,7 @@ transfers remain the default and continue to use PAKE between two live peers.
 
 ## User workflow
 
-Upload with the default service, the croc-web origin set by `--web-url` or
+Upload with the default service, the scheme and host of `--web-url` or
 `CROC_WEB_URL` (default `https://akesi.meowc.at`):
 
 ```bash

@@ -646,12 +646,12 @@ func send(c *cli.Context) (err error) {
 	if stored && transport != croc.TransportAuto {
 		return errors.New("--transport must be auto for stored transfers")
 	}
+	if stored {
+		return sendStored(c)
+	}
 	webURL, err := webURLSetting(c)
 	if err != nil {
 		return err
-	}
-	if stored {
-		return sendStored(c)
 	}
 
 	portParam := c.Int("port")
@@ -1349,15 +1349,16 @@ func webURLSetting(c *cli.Context) (string, error) {
 }
 
 func normalizeWebURL(raw string) (string, error) {
-	value := strings.TrimRight(strings.TrimSpace(raw), "/")
+	value := strings.TrimSpace(raw)
 	if value == "" {
 		return models.DEFAULT_WEB_URL, nil
 	}
+	value = strings.TrimRight(value, "/")
 	parsed, err := url.Parse(value)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
 		return "", fmt.Errorf("--web-url must be an http or https URL with a host, got %q", raw)
 	}
-	if parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
+	if strings.ContainsAny(value, "?#") || parsed.User != nil {
 		return "", fmt.Errorf("--web-url must not contain credentials, a query, or a fragment, got %q", raw)
 	}
 	return value, nil

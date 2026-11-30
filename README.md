@@ -302,7 +302,7 @@ croc --revoke [transfer-id]
 ```
 
 Stored mode is opt-in and separate from croc's normal live relay transfers. It
-uses the `--web-url` origin unless `croc store --url` (`croc send --store-url`)
+uses the scheme and host of `--web-url` unless `croc store --url` (`croc send --store-url`)
 or `CROC_STORE_URL` names another service.
 See [the stored-transfer design and operator guide](src/docs/STORED_TRANSFERS.md)
 for protocol, privacy, limits, and deployment details.

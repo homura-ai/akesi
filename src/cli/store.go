@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,20 @@ func storedUploadFlags(prefix string) []cli.Flag {
 		&cli.StringFlag{Name: prefix + "expiration", Value: "1d", Usage: "stored lifetime after upload (for example 90m, 12h, 3d, or 2w)"},
 		&cli.StringFlag{Name: prefix + "url", Usage: "stored-transfer service origin (default: the --web-url origin)", EnvVars: []string{"CROC_STORE_URL"}},
 	}
+}
+
+// storeOriginFromWebURL returns the scheme and host of --web-url, the default
+// stored-transfer service origin.
+func storeOriginFromWebURL(c *cli.Context) (string, error) {
+	webURL, err := webURLSetting(c)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(webURL)
+	if err != nil {
+		return "", err
+	}
+	return parsed.Scheme + "://" + parsed.Host, nil
 }
 
 type storeReceipt struct {
@@ -280,7 +295,7 @@ func sendStored(c *cli.Context) error {
 
 	origin := strings.TrimSpace(c.String(prefix + "url"))
 	if origin == "" {
-		if origin, err = webURLSetting(c); err != nil {
+		if origin, err = storeOriginFromWebURL(c); err != nil {
 			return err
 		}
 	}
