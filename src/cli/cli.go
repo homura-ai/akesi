@@ -1112,7 +1112,9 @@ func receive(c *cli.Context) (err error) {
 		phrase = append(phrase, c.Args().Tail()...)
 		crocOptions.SharedSecret = strings.Join(phrase, "-")
 	}
-	if storeclient.IsStoredValue(crocOptions.SharedSecret) {
+	// With --force, CROC_SECRET still wins over a command-line stored link; the
+	// shared secret resolution below picks it.
+	if storeclient.IsStoredValue(crocOptions.SharedSecret) && !(c.Bool("force") && os.Getenv("CROC_SECRET") != "") {
 		setDebugLevel(c)
 		if commandLineCodeNeedsForce(runtime.GOOS, utils.Exists(getClassicConfigFile(true))) {
 			if c.Bool("force") {

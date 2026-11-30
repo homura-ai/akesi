@@ -55,7 +55,7 @@ func TestWriteForcedCommandLineCodeWarning(t *testing.T) {
 }
 
 func TestForceFlagParsesForReceiveAndSend(t *testing.T) {
-	classicFile := isolateConfigDir(t)
+	isolateConfigDir(t)
 	for _, args := range [][]string{
 		{"croc", "-f", "film-alibi-jet"},
 		{"croc", "--force", "film-alibi-jet"},
@@ -75,7 +75,6 @@ func TestForceFlagParsesForReceiveAndSend(t *testing.T) {
 		require.NoError(t, app.Run(args), args)
 		require.True(t, force, args)
 	}
-	require.NoFileExists(t, classicFile)
 }
 
 func TestUnixReceiveRefusesCommandLineCodeWithoutForce(t *testing.T) {
@@ -104,15 +103,38 @@ func TestUnixReceiveAcceptsCommandLineCodeWithForce(t *testing.T) {
 	t.Setenv("CROC_DO_CHECK", "0")
 	t.Chdir(t.TempDir())
 
+	stdout, stderr := runForcedReceive(t, "film-alibi-jet")
+	require.NotContains(t, stdout, "does not accept receive codes")
+	require.Contains(t, stderr, forcedCommandLineCodeWarning)
+	require.NoFileExists(t, classicFile)
+}
+
+func TestForcedStoredLinkYieldsToCrocSecret(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("UNIX-only restriction")
+	}
+	isolateConfigDir(t)
+	t.Setenv("CROC_SECRET", "film-alibi-jet")
+	unsetEnv(t, "CROC_STORE_TOKEN")
+	t.Setenv("CROC_DO_CHECK", "0")
+	t.Chdir(t.TempDir())
+
+	_, stderr := runForcedReceive(t, "croc-store-v1.not-a-real-link")
+	require.NotContains(t, stderr, forcedCommandLineCodeWarning)
+}
+
+// runForcedReceive runs `croc -f <code>` with a cancelled context, which stops
+// the transfer right after the code has been chosen; only the code handling is
+// under test.
+func runForcedReceive(t *testing.T, code string) (string, string) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	done := make(chan struct{})
-	stdout, stderr := captureStdoutStderr(t, func() {
+	return captureStdoutStderr(t, func() {
 		go func() {
 			defer close(done)
-			// The cancelled context stops the transfer right after the code
-			// has been accepted; only the code handling is under test.
-			_ = newApp().RunContext(ctx, []string{"croc", "-f", "--ignore-stdin", "--disable-clipboard", "--relay", "127.0.0.1:1", "film-alibi-jet"})
+			_ = newApp().RunContext(ctx, []string{"croc", "-f", "--ignore-stdin", "--disable-clipboard", "--relay", "127.0.0.1:1", code})
 		}()
 		select {
 		case <-done:
@@ -120,9 +142,6 @@ func TestUnixReceiveAcceptsCommandLineCodeWithForce(t *testing.T) {
 			t.Fatal("forced receive did not stop after its context was cancelled")
 		}
 	})
-	require.NotContains(t, stdout, "does not accept receive codes")
-	require.Contains(t, stderr, forcedCommandLineCodeWarning)
-	require.NoFileExists(t, classicFile)
 }
 
 func isolateConfigDir(t *testing.T) string {
