@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to prepare (for example, v11.2.5)
+        description: Release tag to prepare (for example, v0.1.0)
         required: true
         type: string
 

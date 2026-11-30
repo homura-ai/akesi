@@ -44,7 +44,7 @@ create or move a release tag manually: source-based package managers such as
 Homebrew build the tagged source and require it to contain the release version.
 
 1. Open **Actions → Prepare Release → Run workflow** on the default branch.
-2. Enter a stable semantic-version tag such as `v11.2.5`.
+2. Enter a stable semantic-version tag such as `v0.1.0`.
 3. Wait for every job to succeed. The workflow stamps `src/version/version.go`,
    commits it, creates the annotated tag, builds the artifacts, signs the
    Windows 64-bit executable, and creates a draft GitHub release containing
@@ -72,7 +72,7 @@ Choose the new stable tag, dispatch the release workflow against the default
 branch, and list the resulting run:
 
 ```bash
-RELEASE_TAG=v11.2.5
+RELEASE_TAG=v0.1.0
 gh workflow run release.yml --ref main -f tag="${RELEASE_TAG}"
 gh run list --workflow release.yml --event workflow_dispatch --limit 5 \
   --json databaseId,displayTitle,status,url
