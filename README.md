@@ -35,7 +35,7 @@ The browser version is fully compatible with the CLI, so you can send and receiv
 You can download [the latest release for your system](https://github.com/homura-ai/akesi/releases/latest), or install a release from the command-line:
 
 ```bash
-curl https://getcroc.com | bash
+curl -fsSL https://raw.githubusercontent.com/homura-ai/akesi/main/src/install/default.txt | bash
 ```
 
 When the CLI sends or receives a transfer, it checks for a newer akesi release at
@@ -104,19 +104,19 @@ go install .
 
 ### On Android
 
-There are F-Droid apps available:
+These F-Droid apps are built for croc and work with akesi:
 
-- [akesigui](https://f-droid.org/packages/com.github.howeyc.akesigui/) — Go client with a basic UI
-- [akesi-app](https://f-droid.org/en/packages/com.dking.akesiapp/) — native Kotlin/Jetpack Compose client with a modern, mobile-first interface
-- [FlAkesi](https://github.com/576576/FlAkesi) — cross-platform Flutter GUI (Android, Windows, Linux) that wraps the `akesi` binary as its transfer core.
+- [crocgui](https://f-droid.org/packages/com.github.howeyc.crocgui/) — Go client with a basic UI
+- [croc-app](https://f-droid.org/en/packages/com.dking.crocapp/) — native Kotlin/Jetpack Compose client with a modern, mobile-first interface
+- [FlCroc](https://github.com/576576/FlCroc) — cross-platform Flutter GUI (Android, Windows, Linux) that wraps the `croc` binary as its transfer core.
 
 ### On Desktop
 
-Community made desktop apps:
+Community made desktop apps for croc, which work with akesi:
 
-- [Akesi GUI](https://github.com/interfluve-wav/akesi-gui) — unofficial desktop GUI for macOS, Windows, and Linux that bundles the `akesi` binary for drag-and-drop transfers, QR codes, LAN mode, and relay/proxy options.
-- [akesi-desktop](https://github.com/SihanTeng/akesi-desktop) — unofficial desktop GUI for Linux, macOS, and Windows (experimental iOS/Android) built with Wails v3; embeds akesi in-process for send/receive, QR codes, history, logs, and optional relay hosting.
-- [Swamp Swap](https://github.com/Ferase/SwampSwap) — unofficial PyQt6 GUI desktop app for macOS, Windows, and Linux, requires installing `akesi` on its own normally in order to use. Made to be compact and simple.
+- [Croc GUI](https://github.com/interfluve-wav/croc-gui) — unofficial desktop GUI for macOS, Windows, and Linux that bundles the `croc` binary for drag-and-drop transfers, QR codes, LAN mode, and relay/proxy options.
+- [croc-desktop](https://github.com/SihanTeng/croc-desktop) — unofficial desktop GUI for Linux, macOS, and Windows (experimental iOS/Android) built with Wails v3; embeds croc in-process for send/receive, QR codes, history, logs, and optional relay hosting.
+- [Swamp Swap](https://github.com/Ferase/SwampSwap) — unofficial PyQt6 GUI desktop app for macOS, Windows, and Linux, requires installing `croc` on its own normally in order to use. Made to be compact and simple.
 
 ## Usage
 

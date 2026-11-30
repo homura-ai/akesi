@@ -3,9 +3,9 @@
 #
 #          FILE: default.txt
 # 
-#         USAGE: curl https://getcroc.com | bash
+#         USAGE: curl -fsSL https://raw.githubusercontent.com/homura-ai/akesi/main/src/install/default.txt | bash
 #                 OR
-#                wget -qO- https://getcroc.com | bash
+#                wget -qO- https://raw.githubusercontent.com/homura-ai/akesi/main/src/install/default.txt | bash
 # 
 #   DESCRIPTION: akesi Installer Script.
 #

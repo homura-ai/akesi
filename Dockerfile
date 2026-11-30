@@ -47,7 +47,7 @@ USER nobody
 # Simple TCP health check with nc!
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD sh -c ' \
-    P="${AKESI_RELAY_PORTS:-${AKESI_PORTS:-${AKESI_PORT:-${CROC_RELAY_PORTS:-${CROC_PORTS:-${CROC_PORT:-9009}}}}}}"; \
+    P="${AKESI_RELAY_PORTS:-${AKESI_PORTS:-${CROC_RELAY_PORTS:-${CROC_PORTS:-${AKESI_PORT:-${CROC_PORT:-9009}}}}}}"; \
     IFS=,; set -- $P; \
     for p in "$@"; do \
         nc -z -w 3 localhost "$p" || exit 1; \

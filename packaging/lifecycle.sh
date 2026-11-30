@@ -13,6 +13,13 @@ if command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y ca-certificates
+    # akesi replaces the distro croc package, which owns /usr/bin/croc.
+    if apt-cache show croc >/dev/null 2>&1; then
+        apt-get install -y croc
+        dpkg-query -W croc
+    else
+        printf 'No repository croc available; croc replacement not exercised\n'
+    fi
     arch=$(dpkg --print-architecture)
     package="$artifacts/akesi_${version}-1_${arch}.deb"
     # A lower-revision fixture checks dpkg's upgrade path. It is not evidence
@@ -29,12 +36,12 @@ elif command -v dnf >/dev/null; then
     arch=$(rpm --eval '%{_arch}')
     package="$artifacts/akesi-${version}-1.${arch}.rpm"
     dnf install -y ca-certificates
-    # Exercise the existing distro package when one is available.
-    if dnf -q list --available akesi >/dev/null 2>&1; then
-        dnf install -y akesi
-        rpm -q akesi
+    # akesi replaces the distro croc package, which owns /usr/bin/croc.
+    if dnf -q list --available croc >/dev/null 2>&1; then
+        dnf install -y croc
+        rpm -q croc
     else
-        printf 'No repository akesi available; historical upgrade not exercised\n'
+        printf 'No repository croc available; croc replacement not exercised\n'
     fi
     dnf install -y "$package"
     test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' akesi)" = "${version}-1"
@@ -55,6 +62,15 @@ else
 fi
 
 test "$(akesi --version)" = "akesi version $version"
+if command -v dpkg-query >/dev/null; then
+    croc_status=$(dpkg-query -W -f='${Status}' croc 2>/dev/null || true)
+    test "$croc_status" != 'install ok installed'
+else
+    if rpm -q croc >/dev/null 2>&1; then
+        echo 'croc package still installed alongside akesi' >&2
+        exit 1
+    fi
+fi
 test "$(readlink /usr/bin/croc)" = akesi
 test "$(croc --version)" = "akesi version $version"
 akesi --help >/dev/null

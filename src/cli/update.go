@@ -275,12 +275,12 @@ func updateGuidance(target string) string {
 	case normalized == "/usr/bin/akesi" || normalized == "/bin/akesi":
 		return "Upgrade akesi with the system package manager that installed it (for example apt, dnf, zypper, pacman, or apk)."
 	case strings.HasSuffix(normalized, "/go/bin/akesi"):
-		return "Upgrade the Go installation: go install github.com/homura-ai/akesi@latest"
+		return "Upgrade the Go installation: go install github.com/homura-ai/akesi@main"
 	case runtime.GOOS == "windows":
 		return "Download the latest release from https://github.com/homura-ai/akesi/releases/latest"
 	default:
 		prefix := shellQuote(filepath.Dir(target))
-		return "Upgrade with the official installer: curl https://getcroc.com | bash -s -- -p " + prefix
+		return "Upgrade with the official installer: curl -fsSL https://raw.githubusercontent.com/homura-ai/akesi/main/src/install/default.txt | bash -s -- -p " + prefix
 	}
 }
 

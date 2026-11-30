@@ -113,7 +113,7 @@ func TestEmbeddedClientContainsNativeWorkersAndSSHWasm(t *testing.T) {
 	}
 	for _, fragment := range [][]byte{
 		[]byte("#!/bin/bash"),
-		[]byte("curl https://getcroc.com | bash"),
+		[]byte("curl -fsSL https://raw.githubusercontent.com/homura-ai/akesi/main/src/install/default.txt | bash"),
 		[]byte("https://api.github.com/repos/homura-ai/akesi/releases/latest"),
 		[]byte("determine_latest_version"),
 	} {

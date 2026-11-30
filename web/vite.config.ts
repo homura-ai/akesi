@@ -50,7 +50,9 @@ function inlineCss(): Plugin {
 }
 
 const gatewayProxy =
-  process.env.AKESI_GATEWAY_PROXY ?? "ws://127.0.0.1:9014";
+  process.env.AKESI_GATEWAY_PROXY ??
+  process.env.CROC_GATEWAY_PROXY ??
+  "ws://127.0.0.1:9014";
 
 export default defineConfig({
   plugins: [react(), inlineCss()],
