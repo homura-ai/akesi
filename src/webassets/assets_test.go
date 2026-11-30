@@ -26,13 +26,14 @@ func TestEmbeddedClientContainsNativeWorkersAndSSHWasm(t *testing.T) {
 		[]byte(`name="twitter:card"`),
 		[]byte(`type="application/ld+json"`),
 		[]byte(`"@type": "WebApplication"`),
-		[]byte(`"@type": "AggregateRating"`),
-		[]byte(`"ratingCount": 50`),
-		[]byte(`"reviewCount": 50`),
-		[]byte(`"reviewBody": "I use croc here a lot. Awesome binary for me"`),
 	} {
 		if !bytes.Contains(index, fragment) {
 			t.Fatalf("embedded index does not contain metadata %q", fragment)
+		}
+	}
+	for _, fragment := range [][]byte{[]byte(`AggregateRating`), []byte(`"review"`)} {
+		if bytes.Contains(index, fragment) {
+			t.Fatalf("embedded index contains review metadata %q", fragment)
 		}
 	}
 	article, err := fs.ReadFile(files, "blog/pake-step-by-step/index.html")
