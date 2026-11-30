@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,8 +29,22 @@ func storedUploadFlags(prefix string) []cli.Flag {
 	return []cli.Flag{
 		&cli.IntFlag{Name: prefix + "downloads", Value: 1, Usage: "number of verified downloads allowed in stored mode"},
 		&cli.StringFlag{Name: prefix + "expiration", Value: "1d", Usage: "stored lifetime after upload (for example 90m, 12h, 3d, or 2w)"},
-		&cli.StringFlag{Name: prefix + "url", Value: "https://getcroc.com", Usage: "stored-transfer service origin", EnvVars: []string{"AKESI_STORE_URL", "CROC_STORE_URL"}},
+		&cli.StringFlag{Name: prefix + "url", Usage: "stored-transfer service origin (default: the --web-url origin)", EnvVars: []string{"AKESI_STORE_URL", "CROC_STORE_URL"}},
 	}
+}
+
+// storeOriginFromWebURL returns the scheme and host of --web-url, the default
+// stored-transfer service origin.
+func storeOriginFromWebURL(c *cli.Context) (string, error) {
+	webURL, err := webURLSetting(c)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(webURL)
+	if err != nil {
+		return "", err
+	}
+	return (&url.URL{Scheme: parsed.Scheme, Host: parsed.Host}).String(), nil
 }
 
 type storeReceipt struct {
@@ -278,10 +293,16 @@ func sendStored(c *cli.Context) error {
 		return fmt.Errorf("invalid --%sexpiration: %w", prefix, err)
 	}
 
+	origin := strings.TrimSpace(c.String(prefix + "url"))
+	if origin == "" {
+		if origin, err = storeOriginFromWebURL(c); err != nil {
+			return err
+		}
+	}
 	client := new(storeclient.Client)
 	result, err := client.UploadWithOptions(
 		c.Context,
-		strings.TrimSpace(c.String(prefix+"url")),
+		origin,
 		paths,
 		storeclient.UploadOptions{Downloads: downloads, Expiration: expiration},
 		storedCallbacks(c.Bool("quiet"), "Uploading"),

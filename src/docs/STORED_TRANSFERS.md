@@ -12,7 +12,8 @@ transfers remain the default and continue to use PAKE between two live peers.
 
 ## User workflow
 
-Upload with the public service:
+Upload with the default service, the scheme and host of `--web-url` or
+`AKESI_WEB_URL` (default `https://akesi.meowc.at`):
 
 ```bash
 akesi store photo.jpg document.pdf
@@ -20,7 +21,8 @@ akesi store --downloads 3 photo.jpg document.pdf
 akesi store --expiration 3d photo.jpg document.pdf
 ```
 
-Use another service origin when self-hosting:
+Use another service origin with `--url` (`akesi send --store-url`) or
+`AKESI_STORE_URL`:
 
 ```bash
 akesi store --url https://files.example.com photo.jpg

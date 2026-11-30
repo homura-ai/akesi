@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -202,6 +203,7 @@ func newApp() *cli.App {
 	app.Flags = []cli.Flag{
 		&cli.BoolFlag{Name: "internal-dns", Usage: "use a built-in DNS stub resolver rather than the host operating system"},
 		&cli.BoolFlag{Name: "classic", Usage: "toggle between the classic mode (insecure due to local attack vector) and new mode (secure)"},
+		&cli.BoolFlag{Name: "force", Aliases: []string{"f"}, Usage: "accept a code given on the command line for this run, without classic mode (visible in the process list)"},
 		&cli.BoolFlag{Name: "remember", Usage: "save these settings to reuse next time"},
 		&cli.BoolFlag{Name: "debug", Usage: "toggle debug mode"},
 		&cli.BoolFlag{Name: "yes", Usage: "automatically agree to all prompts"},
@@ -221,6 +223,7 @@ func newApp() *cli.App {
 		&cli.StringFlag{Name: "curve", Value: "p256", Usage: "choose an encryption curve (" + strings.Join(pake.AvailableCurves(), ", ") + ")"},
 		&cli.StringFlag{Name: "ip", Value: "", Usage: "set sender ip if known e.g. 10.0.0.1:9009, [::1]:9009"},
 		&cli.StringFlag{Name: "relay", Value: models.DEFAULT_RELAY, Usage: "address of the relay", EnvVars: []string{"AKESI_RELAY", "CROC_RELAY"}},
+		&cli.StringFlag{Name: "web-url", Value: models.DEFAULT_WEB_URL, Usage: "akesi-web origin for browser links", EnvVars: []string{"AKESI_WEB_URL", "CROC_WEB_URL"}},
 		&cli.StringFlag{Name: "stun", Usage: "comma-separated STUN servers for direct WebRTC transfers with browsers, or none", EnvVars: []string{"AKESI_STUN", "CROC_STUN"}},
 		&cli.StringFlag{Name: "relay6", Value: models.DEFAULT_RELAY6, Usage: "ipv6 address of the relay", EnvVars: []string{"AKESI_RELAY6", "CROC_RELAY6"}},
 		&cli.StringFlag{Name: "out", Value: ".", Usage: "specify an output folder to receive the file"},
@@ -540,6 +543,66 @@ func shouldExitForUnixSendCode(goos string, codeFlagSet, classicInsecureMode boo
 	return goos != "windows" && codeFlagSet && !classicInsecureMode && envSecret == ""
 }
 
+// commandLineCodeNeedsForce reports whether UNIX rules would refuse a code
+// given on the command line, so that only --force lets it through.
+func commandLineCodeNeedsForce(goos string, classicInsecureMode bool) bool {
+	return goos != "windows" && !classicInsecureMode
+}
+
+// resolveReceiveSharedSecret picks the receive code from the command line (or
+// remembered options) and AKESI_SECRET. refused means the caller must print the
+// UNIX hint instead of receiving; forced means --force let a command-line code
+// through and the caller must warn.
+func resolveReceiveSharedSecret(goos, secret, envSecret string, classicInsecureMode, force bool) (resolved string, refused, forced bool) {
+	if secret == "" {
+		return envSecret, false, false
+	}
+	if !commandLineCodeNeedsForce(goos, classicInsecureMode) {
+		return secret, false, false
+	}
+	if envSecret != "" {
+		return envSecret, false, false
+	}
+	if force {
+		return secret, false, true
+	}
+	return "", true, false
+}
+
+const forcedCommandLineCodeWarning = "Warning: --force uses the code from the command line, where other local users can see it in the process list.\n"
+
+// writeForcedCommandLineCodeWarning prints the one-line --force warning unless
+// --quiet disabled all output.
+func writeForcedCommandLineCodeWarning(output io.Writer, quiet bool) {
+	if quiet {
+		return
+	}
+	fmt.Fprint(output, forcedCommandLineCodeWarning)
+}
+
+const unixSendCodeMessage = `On UNIX systems, to send with a custom code phrase,
+you need to set the environmental variable AKESI_SECRET:
+
+  AKESI_SECRET=**** akesi send file.txt
+
+Or you can have the code phrase automatically generated:
+
+  akesi send file.txt
+
+Or you can use the command-line code for this run only:
+
+  akesi -f send --code **** file.txt
+
+Or you can go back to the classic akesi behavior by enabling classic mode:
+
+  akesi --classic
+
+`
+
+func printUnixSendCodeMessage() {
+	fmt.Print(unixSendCodeMessage)
+}
+
 func applyRememberedSendOptions(c *cli.Context, options *akesi.Options, remembered akesi.Options) {
 	// Update anything that isn't explicitly set.
 	if !c.IsSet("no-local") {
@@ -647,6 +710,10 @@ func send(c *cli.Context) (err error) {
 	if stored {
 		return sendStored(c)
 	}
+	webURL, err := webURLSetting(c)
+	if err != nil {
+		return err
+	}
 
 	portParam := c.Int("port")
 	if portParam == 0 {
@@ -680,6 +747,7 @@ func send(c *cli.Context) (err error) {
 		SharedSecret:         c.String("code"),
 		IsSender:             true,
 		STUNServers:          stunServers(c),
+		WebURL:               webURL,
 		Debug:                c.Bool("debug"),
 		NoPrompt:             c.Bool("yes"),
 		RelayAddress:         c.String("relay"),
@@ -790,21 +858,12 @@ func send(c *cli.Context) (err error) {
 	envSecret := utils.Getenv("AKESI_SECRET")
 	akesiOptions.SharedSecret = resolveSendSharedSecret(akesiOptions.SharedSecret, envSecret)
 	if shouldExitForUnixSendCode(runtime.GOOS, c.IsSet("code"), classicInsecureMode, envSecret) {
-		fmt.Printf(`On UNIX systems, to send with a custom code phrase,
-you need to set the environmental variable AKESI_SECRET:
-
-  AKESI_SECRET=**** akesi send file.txt
-
-Or you can have the code phrase automatically generated:
-
-  akesi send file.txt
-
-Or you can go back to the classic akesi behavior by enabling classic mode:
-
-  akesi --classic
-
-`)
-		os.Exit(0)
+		if c.Bool("force") {
+			writeForcedCommandLineCodeWarning(os.Stderr, akesiOptions.Quiet)
+		} else {
+			printUnixSendCodeMessage()
+			os.Exit(0)
+		}
 	}
 
 	generatedPublicCode := len(akesiOptions.SharedSecret) == 0 && publicRelayMode
@@ -1060,10 +1119,16 @@ func receive(c *cli.Context) (err error) {
 		phrase = append(phrase, c.Args().Tail()...)
 		akesiOptions.SharedSecret = strings.Join(phrase, "-")
 	}
-	if storeclient.IsStoredValue(akesiOptions.SharedSecret) {
+	// Where --force is needed, AKESI_SECRET still wins over a command-line stored
+	// link; the shared secret resolution below picks it.
+	storedLinkNeedsForce := commandLineCodeNeedsForce(runtime.GOOS, utils.Exists(getClassicConfigFile(true)))
+	if storeclient.IsStoredValue(akesiOptions.SharedSecret) && !(storedLinkNeedsForce && c.Bool("force") && utils.Getenv("AKESI_SECRET") != "") {
 		setDebugLevel(c)
-		if runtime.GOOS != "windows" && !utils.Exists(getClassicConfigFile(true)) {
-			fmt.Print(`For security, stored-transfer links are not accepted as command-line
+		if storedLinkNeedsForce {
+			if c.Bool("force") {
+				writeForcedCommandLineCodeWarning(os.Stderr, c.Bool("quiet"))
+			} else {
+				fmt.Print(`For security, stored-transfer links are not accepted as command-line
 arguments on UNIX systems because their decryption key would be visible in
 the process list.
 
@@ -1071,8 +1136,13 @@ Run akesi with no argument and paste the link at the prompt, or use:
 
   AKESI_STORE_TOKEN='croc-store-v1....' akesi
 
+To use the command-line link for this run only, add -f:
+
+  akesi -f 'croc-store-v1....'
+
 `)
-			return nil
+				return nil
+			}
 		}
 		return receiveStored(c, akesiOptions.SharedSecret)
 	}
@@ -1128,17 +1198,22 @@ Run akesi with no argument and paste the link at the prompt, or use:
 	}
 	publicRelayMode := usesPublicRelay(c, akesiOptions)
 
-	classicInsecureMode := utils.Exists(getClassicConfigFile(true))
-	if akesiOptions.SharedSecret == "" && utils.Getenv("AKESI_SECRET") != "" {
-		akesiOptions.SharedSecret = utils.Getenv("AKESI_SECRET")
-	} else if !(runtime.GOOS == "windows") && akesiOptions.SharedSecret != "" && !classicInsecureMode {
-		commandLineSecret := akesiOptions.SharedSecret
-		akesiOptions.SharedSecret = utils.Getenv("AKESI_SECRET")
-		if akesiOptions.SharedSecret == "" {
-			output, colorEnabled := termui.Output(os.Stdout)
-			fmt.Fprint(output, formatUnixReceiveCodeMessage(commandLineSecret, colorEnabled))
-			return nil
-		}
+	commandLineSecret := akesiOptions.SharedSecret
+	var refusedSecret, forcedSecret bool
+	akesiOptions.SharedSecret, refusedSecret, forcedSecret = resolveReceiveSharedSecret(
+		runtime.GOOS,
+		commandLineSecret,
+		utils.Getenv("AKESI_SECRET"),
+		utils.Exists(getClassicConfigFile(true)),
+		c.Bool("force"),
+	)
+	if refusedSecret {
+		output, colorEnabled := termui.Output(os.Stdout)
+		fmt.Fprint(output, formatUnixReceiveCodeMessage(commandLineSecret, colorEnabled))
+		return nil
+	}
+	if forcedSecret {
+		writeForcedCommandLineCodeWarning(os.Stderr, akesiOptions.Quiet)
 	}
 	if akesiOptions.SharedSecret == "" {
 		akesiOptions.SharedSecret, err = utils.GetInputContext(c.Context, "Enter receive code: ")
@@ -1332,6 +1407,29 @@ func relay(c *cli.Context) (err error) {
 		tcp.WithRoomPairedCallback(roomPaired),
 		tcp.WithRoomProtocolCallback(roomProtocol),
 	)
+}
+
+// webURLSetting returns the --web-url origin without a trailing slash, or an
+// error if it is not an http(s) URL with a host. An empty value uses
+// models.DEFAULT_WEB_URL.
+func webURLSetting(c *cli.Context) (string, error) {
+	return normalizeWebURL(c.String("web-url"))
+}
+
+func normalizeWebURL(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return models.DEFAULT_WEB_URL, nil
+	}
+	value = strings.TrimRight(value, "/")
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+		return "", fmt.Errorf("--web-url must be an http or https URL with a host, got %q", raw)
+	}
+	if strings.ContainsAny(value, "?#") || parsed.User != nil {
+		return "", fmt.Errorf("--web-url must not contain credentials, a query, or a fragment, got %q", raw)
+	}
+	return value, nil
 }
 
 // stunServers returns the --stun servers, or nil to use akesi's defaults.

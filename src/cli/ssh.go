@@ -52,10 +52,13 @@ func joinSSHSession(c *cli.Context) error {
 	commandLineSecret := strings.Join(c.Args().Slice(), "-")
 	classic := utils.Exists(getClassicConfigFile(true))
 	if secret == "" && commandLineSecret != "" {
-		if runtime.GOOS != "windows" && !classic {
-			output, colorEnabled := termui.Output(os.Stdout)
-			fmt.Fprint(output, formatUnixSSHCodeMessage(commandLineSecret, relay, relayPassword, colorEnabled))
-			return nil
+		if commandLineCodeNeedsForce(runtime.GOOS, classic) {
+			if !c.Bool("force") {
+				output, colorEnabled := termui.Output(os.Stdout)
+				fmt.Fprint(output, formatUnixSSHCodeMessage(commandLineSecret, relay, relayPassword, colorEnabled))
+				return nil
+			}
+			writeForcedCommandLineCodeWarning(os.Stderr, c.Bool("quiet"))
 		}
 		secret = commandLineSecret
 	}
@@ -120,6 +123,10 @@ func hostSSHSession(c *cli.Context) error {
 	ctx, cancel := context.WithTimeout(c.Context, duration)
 	defer cancel()
 	relayPassword := determinePass(c)
+	webURL, err := webURLSetting(c)
+	if err != nil {
+		return err
+	}
 	host, err := sshshare.StartHost(ctx, sshshare.HostConfig{
 		RelayAddress:  relay,
 		RelayPassword: relayPassword,
@@ -135,7 +142,7 @@ func hostSSHSession(c *cli.Context) error {
 	fmt.Fprintln(output, termui.Emphasis("Shared SSH terminal is ready", colorEnabled))
 	fmt.Fprintf(output, "  Read/write: %s\n", formatSSHJoinCommand(host.Code(sshshare.RoleReadWrite), relay, relayPassword, colorEnabled))
 	fmt.Fprintf(output, "  Read-only:  %s\n", formatSSHJoinCommand(host.Code(sshshare.RoleReadOnly), relay, relayPassword, colorEnabled))
-	fmt.Fprint(output, formatSSHBrowserLinks(host.Code(sshshare.RoleReadWrite), host.Code(sshshare.RoleReadOnly)))
+	fmt.Fprint(output, formatSSHBrowserLinks(webURL, host.Code(sshshare.RoleReadWrite), host.Code(sshshare.RoleReadOnly)))
 	fmt.Fprintf(output, "  Expires:    %s\n", duration)
 	if c.Bool("headless") {
 		fmt.Fprintln(output, "Waiting for participants…")
@@ -160,16 +167,16 @@ func hostSSHSession(c *cli.Context) error {
 	return err
 }
 
-func formatSSHBrowserLinks(readWriteSecret, readOnlySecret string) string {
+func formatSSHBrowserLinks(webURL, readWriteSecret, readOnlySecret string) string {
 	return fmt.Sprintf(
 		"  Browser read/write: %s\n  Browser read-only:  %s\n",
-		sshBrowserURL(readWriteSecret),
-		sshBrowserURL(readOnlySecret),
+		sshBrowserURL(webURL, readWriteSecret),
+		sshBrowserURL(webURL, readOnlySecret),
 	)
 }
 
-func sshBrowserURL(secret string) string {
-	return "https://getcroc.com/#ssh?code=" + url.QueryEscape(secret)
+func sshBrowserURL(webURL, secret string) string {
+	return webURL + "/#ssh?code=" + url.QueryEscape(secret)
 }
 
 func formatSSHJoinCommand(secret, relay, relayPassword string, colorEnabled bool) string {
@@ -209,5 +216,7 @@ Join securely with:
 
 Or run %s and paste the code when prompted.
 
-`, formatSSHJoinCommand(secret, relay, relayPassword, colorEnabled), termui.Color("akesi ssh", termui.Cyan, colorEnabled))
+To use the command-line code for this run only, add %s before %s.
+
+`, formatSSHJoinCommand(secret, relay, relayPassword, colorEnabled), termui.Color("akesi ssh", termui.Cyan, colorEnabled), termui.Color("-f", termui.Cyan, colorEnabled), termui.Color("ssh", termui.Cyan, colorEnabled))
 }

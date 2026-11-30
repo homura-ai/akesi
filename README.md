@@ -208,8 +208,9 @@ saved revoke receipt:
 akesi --revoke [transfer-id]
 ```
 
-Stored mode is opt-in and separate from akesi's normal live relay transfers. To
-use a self-hosted service, pass `akesi store --url` or set `AKESI_STORE_URL`.
+Stored mode is opt-in and separate from akesi's normal live relay transfers. It
+uses the scheme and host of `--web-url` unless `akesi store --url` (`akesi send --store-url`)
+or `AKESI_STORE_URL` names another service.
 See [the stored-transfer design and operator guide](src/docs/STORED_TRANSFERS.md)
 for protocol, privacy, limits, and deployment details.
 
@@ -219,6 +220,15 @@ On Linux and macOS, the sending and receiving process is slightly different to a
 
 ```bash
 AKESI_SECRET=*** akesi
+```
+
+To use a code from the command line for one run only, add `-f` (`--force`).
+The code is still visible to other local users in the process list, so akesi
+prints a warning to stderr:
+
+```bash
+akesi -f ***
+akesi -f send --code *** file.txt
 ```
 
 For single-user systems, the default behavior can be permanently enabled by running:
@@ -313,8 +323,23 @@ To show QR code (for mobile devices), use:
 akesi send --qr [file(s)-or-folder]
 ```
 
-The QR code opens `https://getcroc.com/?code=...`, where the web client
+The QR code opens `https://akesi.meowc.at/?code=...`, where the web client
 automatically connects in receive-only mode.
+
+#### Choose the website for browser links
+
+The receive link and QR code printed by `akesi send`, and the browser links
+printed by `akesi ssh`, use the akesi-web origin set by `--web-url` or
+`AKESI_WEB_URL` (default `https://akesi.meowc.at`). Point it at your own
+`akesi-web` server:
+
+```bash
+akesi --web-url https://files.example.com send [file(s)-or-folder]
+AKESI_WEB_URL=https://files.example.com akesi ssh
+```
+
+The value must be an `http` or `https` URL with a host; a trailing slash is
+ignored. It may include a path, such as `https://example.com/akesi`.
 
 #### Use a Proxy
 

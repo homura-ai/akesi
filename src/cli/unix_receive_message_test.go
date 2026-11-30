@@ -20,6 +20,11 @@ Or enter it interactively:
   akesi
   Enter receive code: film-alibi-jet
 
+Or accept the command-line code for this run only, though it can
+still appear in the process list:
+
+  akesi -f 'film-alibi-jet'
+
 To allow command-line codes again, enable classic mode:
 
   akesi --classic

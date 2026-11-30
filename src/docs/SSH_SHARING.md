@@ -18,9 +18,13 @@ The host prints two independently generated invitations:
 ```text
 Read/write: AKESI_SECRET='...' akesi ssh
 Read-only:  AKESI_SECRET='...' akesi ssh
-Browser read/write: https://getcroc.com/#ssh?code=...
-Browser read-only:  https://getcroc.com/#ssh?code=...
+Browser read/write: https://akesi.meowc.at/#ssh?code=...
+Browser read-only:  https://akesi.meowc.at/#ssh?code=...
 ```
+
+The browser links use the akesi-web origin set by `--web-url` or
+`AKESI_WEB_URL` (default `https://akesi.meowc.at`), for example
+`akesi --web-url https://files.example.com ssh`.
 
 Both roles see the same PTY and its existing transcript. Read/write clients and
 the attached host may type. Input from a read-only client is consumed without
