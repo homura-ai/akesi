@@ -49,7 +49,7 @@ func newApp(ctx context.Context) *cli.App {
 	app.ArgsUsage = "[public-host[:port]]"
 	app.Flags = []cli.Flag{
 		&cli.StringFlag{Name: "bind", Value: "127.0.0.1:9014", Usage: "local HTTP bind address"},
-		&cli.StringFlag{Name: "relays", Aliases: []string{"relay"}, Value: strings.Join(publicrelay.Relays(), ","), Usage: "ordered comma-separated upstream relay hosts"},
+		&cli.StringFlag{Name: "relays", Aliases: []string{"relay"}, Usage: "ordered comma-separated upstream relay hosts (default: public relay directory)"},
 		&cli.StringFlag{Name: "ports", Value: "9009,9010,9011,9012,9013,9014,9015,9016,9017", Usage: "allowed upstream relay ports"},
 		&cli.StringFlag{Name: "pass", Value: models.DEFAULT_PASSPHRASE, Usage: "password for the relay", EnvVars: []string{"AKESI_PASS", "CROC_PASS"}},
 		&cli.StringFlag{Name: "stun", Value: defaultSTUNServers, Usage: "comma-separated STUN servers that browsers use for direct WebRTC transfers (empty disables STUN)"},
@@ -151,10 +151,14 @@ func serve(ctx context.Context, c *cli.Context) error {
 			c.Int("store-create-rate"), c.Int("store-active-uploads"), c.Duration("store-upload-timeout"), trusted)
 	}
 
+	relays := parseRelayHosts(c.String("relays"))
+	if !c.IsSet("relays") {
+		relays = publicrelay.Resolve(ctx)
+	}
 	return webrelay.Run(ctx, webrelay.Config{
 		ListenAddress:  bindAddress,
 		PublicAddress:  origin,
-		RelayHosts:     parseRelayHosts(c.String("relays")),
+		RelayHosts:     relays,
 		RelayPassword:  determinePass(c.String("pass")),
 		STUNServers:    parseSTUNServers(c.String("stun")),
 		AllowedPorts:   parseRelayPorts(c.String("ports")),

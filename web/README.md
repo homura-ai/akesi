@@ -128,9 +128,9 @@ akesi-web --pass YOUR_RELAY_PASSWORD \
 ```
 
 The server injects the authoritative ordered relay addresses and password as
-browser defaults through `/config.js`. Public clients use
-`1.getcroc.com,2.getcroc.com,3.getcroc.com,4.getcroc.com`; operators can provide another
-comma-separated order with `--relays`.
+browser defaults through `/config.js`. The server reads the ordered directory from
+`relays.getcroc.com` at startup. Operators can supply a comma-separated list
+with `--relays`.
 
 For generated direct sends, the browser stores the winning relay address in the
 functional `croc-best-relay` cookie for 30 days. Later sends reuse that exact

@@ -245,9 +245,11 @@ You can send with your own code phrase (must be at least 6 characters):
 akesi send --code [code-phrase] [file(s)-or-folder]
 ```
 
-For default public transfers, SHA-256 of the exact code modulo the ordered
-four-relay pool determines which deployment both peers use. An automatically
-generated sender probes all four relays and generates a normal EFF code that
+For public file transfers, akesi reads the ordered relay list from the
+`relays.getcroc.com` DNS TXT record. The CLI uses the four built-in relays
+if discovery fails. Both peers need the same list.
+SHA-256 of the exact code modulo the list length selects the relay.
+For an automatic code, the sender probes the pool and generates an EFF code that
 maps to the first healthy one to respond. A custom code maps directly without probing
 or fallback. `--relay`, `AKESI_RELAY`, `--ip`, and local-only transfers bypass
 this public routing rule. The generated sender caches the winning address in
@@ -546,8 +548,8 @@ akesi-web getcroc.com
 ```
 
 This binds to `127.0.0.1:9014` by default for an HTTPS reverse proxy. `/`
-serves the website and `/ws` bridges to the code-selected public relay at
-`1.getcroc.com`, `2.getcroc.com`, `3.getcroc.com`, or `4.getcroc.com`. For a directly
+serves the website and `/ws` bridges to the code-selected relay from the
+public directory loaded at startup. For a directly
 accessible local development server, `akesi-web localhost:5173` binds and
 serves on `localhost:5173`. Use `--bind`, `--relays`, and `--ports` before the
 website address to customize the local listener or upstream relay.

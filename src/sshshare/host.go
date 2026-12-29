@@ -145,8 +145,9 @@ func startHostWithDeps(parent context.Context, config HostConfig, deps hostDeps)
 			code: config.ReadOnlyCode, components: readOnlyComponents,
 		},
 	}
+	relays := sshRelays(parent, config.RelayAddress)
 	for _, invite := range invitations {
-		relay, err := relayForCode(config.RelayAddress, invite.code)
+		relay, err := relayForCode(relays, invite.code)
 		if err != nil {
 			return nil, err
 		}
@@ -253,11 +254,14 @@ func (h *Host) revokeAllGrants() {
 	}
 }
 
-func relayForCode(explicit, code string) (string, error) {
+func sshRelays(ctx context.Context, explicit string) []string {
 	if explicit != "" {
-		return explicit, nil
+		return []string{explicit}
 	}
-	relays := publicrelay.Relays()
+	return publicrelay.Resolve(ctx)
+}
+
+func relayForCode(relays []string, code string) (string, error) {
 	index, err := codephrase.RelayIndex(code, len(relays))
 	if err != nil {
 		return "", err
