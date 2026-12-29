@@ -828,6 +828,9 @@ func send(c *cli.Context) (err error) {
 			return
 		}
 		utils.MarkFileForRemoval(fnames[0])
+		dir := filepath.Dir(fnames[0])
+		utils.MarkFileForRemoval(dir)
+		defer os.Remove(dir)
 		defer func() {
 			e := os.Remove(fnames[0])
 			if e != nil {
@@ -889,7 +892,7 @@ func send(c *cli.Context) (err error) {
 			return fmt.Errorf("could not select public relay: %w", err)
 		}
 	}
-	minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, err := akesi.GetFilesInfoWithExactExclusionsContext(c.Context, fnames, akesiOptions.ZipFolder, akesiOptions.GitIgnore, akesiOptions.Exclude, akesiOptions.ExcludeFile)
+	minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, err := akesi.GetFilesInfoWithExactExclusionsContext(c.Context, fnames, akesiOptions.ZipFolder, akesiOptions.GitIgnore && !stdinIsPipe, akesiOptions.Exclude, akesiOptions.ExcludeFile)
 	if err != nil {
 		return
 	}
@@ -963,7 +966,18 @@ func copyStdinContext(ctx context.Context, input io.Reader) (fnames []string, er
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	f, err := os.CreateTemp(".", "croc-stdin-")
+	// A receiver in the same directory would otherwise skip the sender's
+	// temporary file as already up to date. Only the basename is sent.
+	dir, err := os.MkdirTemp(".", ".akesi-stdin-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(dir)
+		}
+	}()
+	f, err := os.CreateTemp(dir, "croc-stdin-")
 	if err != nil {
 		return
 	}
