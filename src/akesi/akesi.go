@@ -1916,7 +1916,11 @@ func (c *Client) Send(filesInfo []FileInfo, emptyFoldersToTransfer []FileInfo, t
 	clipboardNotice := ""
 	if !c.Options.DisableClipboard {
 		clipboardText := formatClipboardText(displayCode, flags.String(), c.Options.ExtendedClipboard)
-		if copyToClipboard(clipboardText, true, c.Options.ExtendedClipboard) {
+		// A stalled helper must not hold up the invitation or relay startup.
+		ctx, cancel := context.WithTimeout(c.stop.ctx, 250*time.Millisecond)
+		copied := copyToClipboard(ctx, clipboardText, true, c.Options.ExtendedClipboard)
+		cancel()
+		if copied {
 			clipboardNotice = "code copied to clipboard"
 			if c.Options.ExtendedClipboard {
 				clipboardNotice = "command copied to clipboard"
@@ -4019,31 +4023,31 @@ func isExecutableInPath(executableName string) bool {
 }
 
 // copyToClipboard tries to send the code to the operating system clipboard
-func copyToClipboard(str string, quiet bool, extendedClipboard bool) bool {
+func copyToClipboard(ctx context.Context, str string, quiet bool, extendedClipboard bool) bool {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	// Windows should always have clip.exe in PATH by default
 	case "windows":
-		cmd = exec.Command("clip")
+		cmd = exec.CommandContext(ctx, "clip")
 	// MacOS uses pbcopy
 	case "darwin":
-		cmd = exec.Command("pbcopy")
+		cmd = exec.CommandContext(ctx, "pbcopy")
 	// These Unix-like systems are likely using Xorg(with xclip or xsel) or Wayland(with wl-copy or waycopy)
 	case "linux", "android", "hurd", "freebsd", "openbsd", "netbsd", "dragonfly", "solaris", "illumos", "plan9":
 		if os.Getenv("XDG_SESSION_TYPE") == "wayland" { // Wayland running
 			if isExecutableInPath("wl-copy") {
-				cmd = exec.Command("wl-copy")
+				cmd = exec.CommandContext(ctx, "wl-copy")
 			} else if isExecutableInPath("waycopy") {
-				cmd = exec.Command("waycopy")
+				cmd = exec.CommandContext(ctx, "waycopy")
 			}
 		} else if os.Getenv("XDG_SESSION_TYPE") == "x11" || os.Getenv("XDG_SESSION_TYPE") == "xorg" { // Xorg running
 			if isExecutableInPath("xclip") {
-				cmd = exec.Command("xclip", "-selection", "clipboard")
+				cmd = exec.CommandContext(ctx, "xclip", "-selection", "clipboard")
 			} else if isExecutableInPath("xsel") {
-				cmd = exec.Command("xsel", "-b")
+				cmd = exec.CommandContext(ctx, "xsel", "-b")
 			}
 		} else if isExecutableInPath("termux-clipboard-set") {
-			cmd = exec.Command("termux-clipboard-set")
+			cmd = exec.CommandContext(ctx, "termux-clipboard-set")
 		}
 	default:
 		return false
@@ -4071,5 +4075,5 @@ func copyToClipboard(str string, quiet bool, extendedClipboard bool) bool {
 
 // CopyToClipboard copies an akesi share value using the platform clipboard helper.
 func CopyToClipboard(value string, quiet bool, extended bool) {
-	copyToClipboard(value, quiet, extended)
+	copyToClipboard(context.Background(), value, quiet, extended)
 }
