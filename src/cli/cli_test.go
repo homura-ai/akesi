@@ -40,6 +40,22 @@ func (r *blockingCLIReader) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
+func TestPipedInputDoesNotOccupyReceivePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const payload = "piped\x00bytes\xff"
+	names, err := copyStdinContext(t.Context(), strings.NewReader(payload))
+	require.NoError(t, err)
+	require.Len(t, names, 1)
+
+	files, _, _, err := akesi.GetFilesInfo(names, false, false, nil)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	require.NoFileExists(t, filepath.Join(files[0].FolderRemote, files[0].Name))
+	data, err := os.ReadFile(filepath.Join(files[0].FolderSource, files[0].Name))
+	require.NoError(t, err)
+	require.Equal(t, payload, string(data))
+}
+
 func TestCopyStdinContextCancelsAndRemovesTemporaryFile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	reader := &blockingCLIReader{started: make(chan struct{}), release: make(chan struct{})}
@@ -65,6 +81,9 @@ func TestCopyStdinContextCancelsAndRemovesTemporaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	require.Empty(t, matches, "canceled stdin copy left a temporary file")
+	entries, err := os.ReadDir(".")
+	require.NoError(t, err)
+	require.Empty(t, entries, "canceled stdin copy left a staging directory")
 }
 
 func TestSendHandlesUnavailableStdin(t *testing.T) {
