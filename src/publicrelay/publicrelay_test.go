@@ -79,3 +79,11 @@ func TestSelectFirstValidatesArguments(t *testing.T) {
 	_, _, err = SelectFirst(nil, []string{"one"}, time.Second, probe)
 	assert.EqualError(t, err, "probe context is required")
 }
+
+func TestCrocDirectory(t *testing.T) {
+	assert.Equal(t, []string{"b.example:9009", "a.example:9009"},
+		crocDirectory([]string{"ignore", "v=croc1;relays=b.example:9009, a.example:9009"}))
+	for _, records := range [][]string{nil, {"v=croc1;relays=bad"}, {"v=croc1;relays=a:9009,A:9009"}, {"v=croc1;relays=x:9009", "v=croc1;relays=y:9009"}} {
+		assert.Equal(t, Relays(), crocDirectory(records))
+	}
+}

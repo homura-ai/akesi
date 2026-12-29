@@ -865,7 +865,7 @@ func TestAssignPublicRelayForCode(t *testing.T) {
 	}
 	for code, address := range tests {
 		options := akesi.Options{SharedSecret: code, RelayAddress6: models.DEFAULT_RELAY6}
-		if err := assignPublicRelayForCode(&options); err != nil {
+		if err := assignPublicRelayForCode(&options, publicrelay.Relays()); err != nil {
 			t.Fatalf("assign %q: %v", code, err)
 		}
 		if options.RelayAddress != address || options.RelayAddress6 != "" || !options.PublicRelay {
@@ -881,10 +881,10 @@ func TestAssignPublicRelayIgnoresSenderAddress(t *testing.T) {
 			SharedSecret:  codephrase.WithSenderAddress(code, netip.MustParseAddrPort("203.0.113.7:9009")),
 			RelayAddress6: models.DEFAULT_RELAY6,
 		}
-		if err := assignPublicRelayForCode(&plain); err != nil {
+		if err := assignPublicRelayForCode(&plain, publicrelay.Relays()); err != nil {
 			t.Fatal(err)
 		}
-		if err := assignPublicRelayForCode(&withAddress); err != nil {
+		if err := assignPublicRelayForCode(&withAddress, publicrelay.Relays()); err != nil {
 			t.Fatal(err)
 		}
 		if withAddress.RelayAddress != plain.RelayAddress {
@@ -910,7 +910,7 @@ func TestSelectBestPublicRelay(t *testing.T) {
 			return 0, errors.New("unavailable")
 		}
 	}
-	index, err := selectBestPublicRelay(context.Background(), probe)
+	index, err := selectBestPublicRelay(context.Background(), publicrelay.Relays(), probe)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -929,7 +929,7 @@ func TestSelectBestPublicRelayHonorsCommandCancellation(t *testing.T) {
 	}
 	result := make(chan error, 1)
 	go func() {
-		_, err := selectBestPublicRelay(ctx, probe)
+		_, err := selectBestPublicRelay(ctx, publicrelay.Relays(), probe)
 		result <- err
 	}()
 	<-startedProbe
@@ -1018,7 +1018,7 @@ func TestSelectPublicRelayCacheHitBypassesProbes(t *testing.T) {
 		t.Fatal(err)
 	}
 	probes := 0
-	index, err := selectPublicRelay(context.Background(), func(context.Context, string, time.Duration) (time.Duration, error) {
+	index, err := selectPublicRelay(context.Background(), publicrelay.Relays(), func(context.Context, string, time.Duration) (time.Duration, error) {
 		probes++
 		return 0, errors.New("probe should not run")
 	})
@@ -1039,7 +1039,7 @@ func TestSelectPublicRelayReplacesInvalidCache(t *testing.T) {
 				t.Fatal(err)
 			}
 			winner := publicrelay.Relays()[1]
-			index, err := selectPublicRelay(context.Background(), func(ctx context.Context, address string, _ time.Duration) (time.Duration, error) {
+			index, err := selectPublicRelay(context.Background(), publicrelay.Relays(), func(ctx context.Context, address string, _ time.Duration) (time.Duration, error) {
 				if address == winner {
 					return time.Millisecond, nil
 				}
@@ -1070,7 +1070,7 @@ func TestSelectPublicRelayIgnoresCacheWriteFailure(t *testing.T) {
 	}
 	t.Setenv("AKESI_CONFIG_DIR", configPath)
 	winner := publicrelay.Relays()[0]
-	index, err := selectPublicRelay(context.Background(), func(ctx context.Context, address string, _ time.Duration) (time.Duration, error) {
+	index, err := selectPublicRelay(context.Background(), publicrelay.Relays(), func(ctx context.Context, address string, _ time.Duration) (time.Duration, error) {
 		if address == winner {
 			return time.Millisecond, nil
 		}
@@ -1390,5 +1390,14 @@ func TestSTUNServersFlag(t *testing.T) {
 			}
 			t.Fatal("send command not found")
 		})
+	}
+}
+
+func TestAssignPublicRelayForCrocDirectory(t *testing.T) {
+	relays := append(publicrelay.Relays(), "a.example:9009", "b.example:9009", "c.example:9009", "d.example:9009", "e.example:9009")
+	for code, want := range map[string]string{"acid-acorn-acre": "2.getcroc.com:9009", "apple-berry-cake": "a.example:9009"} {
+		options := akesi.Options{SharedSecret: code}
+		require.NoError(t, assignPublicRelayForCode(&options, relays))
+		require.Equal(t, want, options.RelayAddress)
 	}
 }

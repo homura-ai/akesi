@@ -423,8 +423,7 @@ func usesPublicRelay(c *cli.Context, options akesi.Options) bool {
 		options.RelayAddress6 == models.DEFAULT_RELAY6
 }
 
-func assignPublicRelay(options *akesi.Options, relayIndex int) error {
-	relays := publicrelay.Relays()
+func assignPublicRelay(options *akesi.Options, relayIndex int, relays []string) error {
 	if relayIndex < 0 || relayIndex >= len(relays) {
 		return codephrase.ErrInvalidRelayIndex
 	}
@@ -435,8 +434,7 @@ func assignPublicRelay(options *akesi.Options, relayIndex int) error {
 	return nil
 }
 
-func assignPublicRelayForCode(options *akesi.Options) error {
-	relays := publicrelay.Relays()
+func assignPublicRelayForCode(options *akesi.Options, relays []string) error {
 	// A sender-hosted address suffix must not change the relay, so a receiver
 	// that cannot reach the sender's own relay meets it on the same one.
 	code, _, _, err := codephrase.SplitSenderAddress(options.SharedSecret)
@@ -448,11 +446,10 @@ func assignPublicRelayForCode(options *akesi.Options) error {
 		return err
 	}
 	log.Debugf("code maps to public relay index %d", relayIndex)
-	return assignPublicRelay(options, relayIndex)
+	return assignPublicRelay(options, relayIndex, relays)
 }
 
-func selectBestPublicRelay(ctx context.Context, probe publicrelay.Probe) (int, error) {
-	relays := publicrelay.Relays()
+func selectBestPublicRelay(ctx context.Context, relays []string, probe publicrelay.Probe) (int, error) {
 	best, duration, err := publicrelay.SelectFirst(
 		ctx,
 		relays,
@@ -515,18 +512,17 @@ func clearBestPublicRelayOnSendError(generatedPublicCode bool, err error) {
 	}
 }
 
-func selectPublicRelay(ctx context.Context, probe publicrelay.Probe) (int, error) {
+func selectPublicRelay(ctx context.Context, relays []string, probe publicrelay.Probe) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	relays := publicrelay.Relays()
 	if relayIndex, err := loadBestPublicRelay(relays); err == nil {
 		return relayIndex, nil
 	} else if !os.IsNotExist(err) {
 		log.Debugf("ignoring invalid public relay cache: %v", err)
 	}
 
-	relayIndex, err := selectBestPublicRelay(ctx, probe)
+	relayIndex, err := selectBestPublicRelay(ctx, relays, probe)
 	if err != nil {
 		return 0, err
 	}
@@ -869,17 +865,21 @@ func send(c *cli.Context) (err error) {
 		}
 	}
 
+	var relays []string
+	if publicRelayMode {
+		relays = publicrelay.Resolve(c.Context)
+	}
 	generatedPublicCode := len(akesiOptions.SharedSecret) == 0 && publicRelayMode
 	if len(akesiOptions.SharedSecret) == 0 {
 		if publicRelayMode {
 			var relayIndex int
-			relayIndex, err = selectPublicRelay(c.Context, tcp.MeasureServerLatencyContext)
+			relayIndex, err = selectPublicRelay(c.Context, relays, tcp.MeasureServerLatencyContext)
 			if err != nil {
 				return err
 			}
-			akesiOptions.SharedSecret, err = codephrase.GenerateForRelay(relayIndex, len(publicrelay.Relays()))
+			akesiOptions.SharedSecret, err = codephrase.GenerateForRelay(relayIndex, len(relays))
 			if err == nil {
-				err = assignPublicRelay(&akesiOptions, relayIndex)
+				err = assignPublicRelay(&akesiOptions, relayIndex, relays)
 			}
 		} else {
 			akesiOptions.SharedSecret, err = codephrase.Generate()
@@ -888,7 +888,7 @@ func send(c *cli.Context) (err error) {
 			return fmt.Errorf("could not generate code phrase: %w", err)
 		}
 	} else if publicRelayMode {
-		if err = assignPublicRelayForCode(&akesiOptions); err != nil {
+		if err = assignPublicRelayForCode(&akesiOptions, relays); err != nil {
 			return fmt.Errorf("could not select public relay: %w", err)
 		}
 	}
@@ -1239,7 +1239,7 @@ To use the command-line link for this run only, add -f:
 		return receiveStored(c, akesiOptions.SharedSecret)
 	}
 	if publicRelayMode {
-		if err = assignPublicRelayForCode(&akesiOptions); err != nil {
+		if err = assignPublicRelayForCode(&akesiOptions, publicrelay.Resolve(c.Context)); err != nil {
 			return fmt.Errorf("could not select public relay: %w", err)
 		}
 	}

@@ -77,14 +77,16 @@ func TestRemoteIP(t *testing.T) {
 
 func TestRelayForCodeIsStable(t *testing.T) {
 	code := "acid-acorn-acre-acts-ahead-alien"
-	first, err := relayForCode("", code)
+	relays := []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
+	first, err := relayForCode(relays, code)
 	require.NoError(t, err)
-	second, err := relayForCode("", code)
+	second, err := relayForCode(relays, code)
 	require.NoError(t, err)
 	require.Equal(t, first, second)
 	require.NotEmpty(t, first)
+	require.Equal(t, "three", first)
 
-	explicit, err := relayForCode("relay.example:9009", code)
+	explicit, err := relayForCode(sshRelays(t.Context(), "relay.example:9009"), code)
 	require.NoError(t, err)
 	require.Equal(t, "relay.example:9009", explicit)
 }

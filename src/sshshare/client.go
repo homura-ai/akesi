@@ -156,7 +156,7 @@ func newJoinClient(ctx context.Context, config ClientConfig, deps clientDeps) (*
 	default:
 		return nil, fmt.Errorf("unsupported SSH transport mode %q", config.TransportMode)
 	}
-	relay, err := relayForCode(config.RelayAddress, config.Code)
+	relay, err := relayForCode(sshRelays(ctx, config.RelayAddress), config.Code)
 	if err != nil {
 		return nil, err
 	}
