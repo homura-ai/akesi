@@ -114,3 +114,69 @@ func TestHTTPClientConcurrentRequests(t *testing.T) {
 		require.NoError(t, err)
 	}
 }
+
+func TestStoredServiceErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name, method, suffix    string
+		status                  int
+		challenge               bool
+		contentType, body, want string
+	}{
+		{"challenge", "POST", "", 403, true, "text/html", "<html>challenge page", "Cloudflare"},
+		{"challenge on read", "GET", "/id/manifest", 200, true, "text/html", "<html>challenge page", "Cloudflare"},
+		{"legacy disabled upload", "POST", "", 405, false, "text/plain", "method not allowed\n", "storage may be disabled"},
+		{"legacy disabled read", "GET", "/id/manifest", 200, false, "text/html; charset=utf-8", "<html>site", "storage may be disabled"},
+		{"permission denied", "POST", "", 403, false, "text/plain", "permission denied", "permission denied"},
+		{"missing transfer", "GET", "/id/manifest", 404, false, "text/plain", "not found", "not found"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.challenge {
+					w.Header().Set("cf-mitigated", "challenge")
+				}
+				w.Header().Set("Content-Type", tt.contentType)
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, tt.body)
+			}))
+			defer server.Close()
+			request, err := http.NewRequestWithContext(t.Context(), tt.method, apiURL(server.URL, tt.suffix), nil)
+			require.NoError(t, err)
+			client := Client{HTTP: server.Client()}
+			response, err := client.do(request)
+			if response != nil {
+				response.Body.Close()
+			}
+			require.ErrorContains(t, err, tt.want)
+			require.NotContains(t, err.Error(), "<html>")
+		})
+	}
+}
+
+func TestStoredChallengeStopsUploadRetries(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Cf-Mitigated", "challenge")
+		http.Error(w, "<html>challenge page", http.StatusForbidden)
+	}))
+	defer server.Close()
+	client := Client{HTTP: server.Client()}
+	err := client.putWithRetry(t.Context(), server.URL, "token", []byte("chunk"))
+	require.ErrorContains(t, err, "Cloudflare")
+	require.EqualValues(t, 1, requests.Load())
+}
+
+func TestStoredUploadRetriesHTMLGatewayError(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = io.WriteString(w, "<html>bad gateway")
+		}
+	}))
+	defer server.Close()
+	client := Client{HTTP: server.Client()}
+	require.NoError(t, client.putWithRetry(t.Context(), server.URL, "token", []byte("chunk")))
+	require.EqualValues(t, 2, requests.Load())
+}

@@ -137,10 +137,14 @@ func Handler(config Config) (http.Handler, error) {
 	if normalized.GoogleAdsTXT != "" {
 		mux.HandleFunc("/ads.txt", adsTXT(normalized.GoogleAdsTXT))
 	}
+	var storage http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "storage is disabled on this server. Ask the operator to enable --store-dir or upload with akesi store --url <enabled-origin>", http.StatusForbidden)
+	})
 	if normalized.StoreService != nil {
-		mux.Handle("/api/v1/store/transfers", normalized.StoreService)
-		mux.Handle("/api/v1/store/transfers/", normalized.StoreService)
+		storage = normalized.StoreService
 	}
+	mux.Handle("/api/v1/store/transfers", storage)
+	mux.Handle("/api/v1/store/transfers/", storage)
 	mux.Handle("/", h.static)
 	return mux, nil
 }
