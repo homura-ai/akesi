@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -54,6 +55,41 @@ func TestRemoveAllowedClient(t *testing.T) {
 	s.lb.mu.Unlock()
 	if exists {
 		t.Fatal("runtime allowlist still contains revoked client")
+	}
+}
+
+func TestPingRetriesUnacknowledgedHandshake(t *testing.T) {
+	dm := integration.RunDERPAndSTUN(t, mkLogger(t, "derpstun"), "127.0.0.1")
+	ignored := make(chan struct{}, 1)
+	s := &Server{Key: key.NewNode(), Region: dm.Regions[1], Logf: func(format string, args ...any) {
+		if strings.HasPrefix(format, "ignoring meow from") {
+			select {
+			case ignored <- struct{}{}:
+			default:
+			}
+		}
+	}}
+	s.AddAllowedClient(key.NewNode().Public())
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	c := &Client{Server: s.ConnBlob(), Logf: mkLogger(t, "client")}
+	defer c.Close()
+	WaitForDERPForTest(t, s, c)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { _, err := c.Ping(ctx); result <- err }()
+	// Withhold the first ack, then allow the same Ping to complete on retry.
+	select {
+	case <-ignored:
+		s.AddAllowedClient(c.PublicKey())
+	case err := <-result:
+		t.Fatalf("Ping ended before first ignored packet: %v", err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
 	}
 }
 

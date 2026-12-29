@@ -2375,7 +2375,7 @@ func (c *Client) Receive() (err error) {
 			output, colorEnabled := termui.Output(os.Stderr)
 			fmt.Fprint(output, formatNoTransferSummary(c.FilesToTransfer, c.numberOfUnchangedFiles, colorEnabled))
 		}
-	} else if !isTransferDisconnectError(err) {
+	} else if !isTransferDisconnectError(err) && !errors.Is(err, ErrDERPConnection) {
 		c.SendError()
 	}
 	return
@@ -2511,7 +2511,11 @@ func (c *Client) transfer() (err error) {
 		log.Debugf("error: %s", err.Error())
 		err = fmt.Errorf("room (secure channel) not ready, maybe peer disconnected")
 	}
-	if err != nil && !isTransferDisconnectError(err) {
+	if errors.Is(err, ErrDERPConnection) {
+		// Keep local network diagnostics private while distinguishing transport
+		// failure from a receiver declining the files.
+		c.sendPeerError(errors.New("Tailcat transport failed on peer"))
+	} else if err != nil && !isTransferDisconnectError(err) && !errors.Is(err, ErrDirectPath) {
 		c.SendError()
 	}
 	return
