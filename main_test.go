@@ -202,3 +202,42 @@ func TestSecondInterruptForcesImmediateExit(t *testing.T) {
 		t.Fatalf("second interrupt did not force exit within %s", deadline)
 	}
 }
+
+func TestInvitationWithBlockedClipboard(t *testing.T) {
+	if os.Getenv("AKESI_TEST_BLOCKED_CLIPBOARD") == "1" {
+		os.Args = []string{"akesi", "--relay", "127.0.0.1:1", "--ignore-stdin", "send", "--no-local", "--qr", "file"}
+		main()
+		return
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("uses a Wayland clipboard helper")
+	}
+
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/file", []byte("hello"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/wl-copy", []byte("#!/bin/sh\ncat > copied\nexec sleep 5\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestInvitationWithBlockedClipboard$")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "AKESI_TEST_BLOCKED_CLIPBOARD=1", "AKESI_CONFIG_DIR="+dir,
+		"AKESI_SECRET=film-alibi-jet", "XDG_SESSION_TYPE=wayland", "PATH="+dir+":"+os.Getenv("PATH"))
+	// The unreachable relay ends the send after the invitation.
+	output, err := cmd.CombinedOutput()
+	if copied, readErr := os.ReadFile(dir + "/copied"); readErr != nil || string(copied) != "film-alibi-jet" {
+		t.Fatalf("clipboard input = %q (%v); send: %v, %s", copied, readErr, err, output)
+	}
+	for _, want := range []string{"akesi --relay 127.0.0.1:1 film-alibi-jet", "?code=film-alibi-jet", "████"} {
+		if !bytes.Contains(output, []byte(want)) {
+			t.Fatalf("missing %q in invitation: %v, %s", want, err, output)
+		}
+	}
+	if bytes.Contains(output, []byte("copied to clipboard")) {
+		t.Fatalf("reported success for blocked clipboard: %s", output)
+	}
+}
