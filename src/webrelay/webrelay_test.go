@@ -680,3 +680,14 @@ func TestRejectsUnexpectedOrigin(t *testing.T) {
 	require.NotNil(t, response)
 	assert.Equal(t, http.StatusForbidden, response.StatusCode)
 }
+
+func TestDisabledStorageAPI(t *testing.T) {
+	handler, err := Handler(Config{RelayHost: "127.0.0.1", AllowedPorts: []string{"9009"}, StaticFiles: testSite()})
+	require.NoError(t, err)
+	for method, suffix := range map[string]string{"POST": "", "GET": "/id/manifest", "DELETE": "/id"} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(method, "/api/v1/store/transfers"+suffix, nil))
+		require.Equal(t, http.StatusForbidden, recorder.Code)
+		require.Contains(t, recorder.Body.String(), "storage is disabled")
+	}
+}

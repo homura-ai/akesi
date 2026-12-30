@@ -183,16 +183,37 @@ func apiURL(origin, suffix string) string {
 	return strings.TrimSuffix(origin, "/") + "/api/v1/store/transfers" + suffix
 }
 
+// A browser challenge or website fallback cannot be resolved by retrying a PUT.
+type storageEndpointError string
+
+func (e storageEndpointError) Error() string { return string(e) }
+
 func (c *Client) do(request *http.Request) (*http.Response, error) {
 	response, err := c.httpClient().Do(request)
 	if err != nil {
 		return nil, err
 	}
-	if response.StatusCode >= 200 && response.StatusCode < 300 {
+	// Challenges and older servers' website fallbacks can even return HTTP 200.
+	if strings.EqualFold(response.Header.Get("Cf-Mitigated"), "challenge") {
+		response.Body.Close()
+		return nil, storageEndpointError("Cloudflare requires a browser challenge that akesi cannot complete. Ask the operator to allow CLI access to /api/v1/store/transfers and its subpaths")
+	}
+	mediaType, _, _ := strings.Cut(response.Header.Get("Content-Type"), ";")
+	html := strings.EqualFold(strings.TrimSpace(mediaType), "text/html")
+	success := response.StatusCode >= 200 && response.StatusCode < 300
+	if (success && html) ||
+		(response.StatusCode == http.StatusMethodNotAllowed && request.Method == http.MethodPost && request.URL.Path == "/api/v1/store/transfers") {
+		response.Body.Close()
+		return nil, storageEndpointError(fmt.Sprintf("unexpected storage API response (HTTP %d): storage may be disabled. Check the service URL or upload with akesi store --url <enabled-origin>", response.StatusCode))
+	}
+	if success {
 		return response, nil
 	}
 	defer response.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(response.Body, 8<<10))
+	var body []byte
+	if !html {
+		body, _ = io.ReadAll(io.LimitReader(response.Body, 8<<10))
+	}
 	return nil, &HTTPError{
 		StatusCode: response.StatusCode,
 		Message:    string(body),
@@ -763,6 +784,9 @@ func (c *Client) putWithRetry(ctx context.Context, target, token string, payload
 			return nil
 		}
 		last = requestErr
+		if _, ok := requestErr.(storageEndpointError); ok {
+			return requestErr
+		}
 		var httpErr *HTTPError
 		if errors.As(requestErr, &httpErr) && httpErr.StatusCode < 500 {
 			return requestErr
