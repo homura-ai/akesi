@@ -429,6 +429,7 @@ func TestTailcatRequiredFailureEndsSendWithLocalDiscovery(t *testing.T) {
 		},
 		{
 			name: "direct dial fails",
+			want: "Tailcat transport failed on peer",
 			mode: TransportDirect,
 			sender: func() tailcatDataTransport {
 				return newPairedTailcatProvider(func(*tailcatDataBundle) {})

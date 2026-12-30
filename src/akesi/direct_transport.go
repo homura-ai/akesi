@@ -69,14 +69,13 @@ func (c *Client) requireDirectPath(bundle *tailcatDataBundle, deadline time.Time
 	return nil
 }
 
-// sendPeerError tells the receiver why a --transport direct transfer stopped,
-// so both sides report the same reason instead of the receiver timing out.
+// sendPeerError reports a transport failure over the encrypted control channel.
 func (c *Client) sendPeerError(err error) {
 	if c.connection(0) == nil {
 		return
 	}
 	if sendErr := message.Send(c.connection(0), c.Key, message.Message{Type: message.TypeError, Message: err.Error()}); sendErr != nil {
-		log.Debugf("could not report direct path failure to peer: %v", sendErr)
+		log.Debugf("could not report transport failure to peer: %v", sendErr)
 	}
 }
 
