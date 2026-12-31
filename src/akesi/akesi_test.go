@@ -259,6 +259,57 @@ func TestFailedPakeConfirmationDoesNotActivateSecureChannel(t *testing.T) {
 	}
 }
 
+func TestDiscoverReceivePeersSameHost(t *testing.T) {
+	oldDiscover := peerDiscover
+	defer func() { peerDiscover = oldDiscover }()
+	peerDiscover = func(settings ...peerdiscovery.Settings) ([]peerdiscovery.Discovered, error) {
+		// A receiver's own probe would consume the one-peer limit.
+		if !settings[0].AllowSelf || !settings[0].DisableBroadcast {
+			return nil, nil
+		}
+		host := "127.0.0.1"
+		if settings[0].IPVersion == peerdiscovery.IPv6 {
+			host = "::1"
+		}
+		return []peerdiscovery.Discovered{{Address: host, Payload: []byte("croc19121")}}, nil
+	}
+
+	c := &Client{stop: newStop(context.Background())}
+	defer c.clearReceiveStatus()
+	assert.ElementsMatch(t, []string{"127.0.0.1:19121", "[::1]:19121"},
+		discoveredRelayAddresses(c.discoverReceivePeers()))
+}
+
+func TestLocalAdvertisementBeatsFastPublicRelayWithSilentIPv6(t *testing.T) {
+	local := startTestRelay(t, 1)
+	public := startTestRelay(t, 1)
+	oldDiscover := peerDiscover
+	defer func() { peerDiscover = oldDiscover }()
+	peerDiscover = func(settings ...peerdiscovery.Settings) ([]peerdiscovery.Discovered, error) {
+		if settings[0].IPVersion == peerdiscovery.IPv6 {
+			<-settings[0].StopChan
+			return nil, nil
+		}
+		return []peerdiscovery.Discovered{{
+			Address: "127.0.0.1", Payload: []byte("croc" + local.controlPort),
+		}}, nil
+	}
+
+	c := &Client{
+		Options: Options{RelayPassword: "pass123", RoomName: "local-discovery"},
+		stop:    newStop(t.Context()),
+	}
+	defer c.stop.Cancel()
+	defer c.clearReceiveStatus()
+	route, usingLocal, err := c.connectReceiverRelayControl(public.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer route.connection.Close()
+	assert.True(t, usingLocal)
+	assert.Equal(t, local.address, route.address)
+}
+
 func TestDiscoverReceivePeersTimesOut(t *testing.T) {
 	oldDiscover := peerDiscover
 	oldTimeout := receivePeerDiscoveryTimeout
