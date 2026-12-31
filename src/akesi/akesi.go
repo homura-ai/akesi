@@ -1505,7 +1505,7 @@ func (c *Client) broadcastOnLocalNetwork(useipv6 bool) {
 	settings := peerdiscovery.Settings{
 		Limit:     -1,
 		Payload:   []byte("croc" + c.localRelayPort),
-		Delay:     20 * time.Millisecond,
+		Delay:     discoveryInterval,
 		TimeLimit: timeLimit,
 		StopChan:  c.stop.stopChan,
 	}
@@ -2052,6 +2052,8 @@ type peerDiscoveryResult struct {
 	err         error
 }
 
+const discoveryInterval = 20 * time.Millisecond
+
 var (
 	receivePeerDiscoveryTimeout   = 500 * time.Millisecond
 	receivePeerDiscoveryTimeLimit = 200 * time.Millisecond
@@ -2095,19 +2097,20 @@ func (c *Client) discoverReceivePeers() (discoveries []peerdiscovery.Discovered)
 
 	startDiscovery(peerdiscovery.Settings{
 		Limit:            1,
-		Delay:            20 * time.Millisecond,
+		Delay:            discoveryInterval,
 		TimeLimit:        receivePeerDiscoveryTimeLimit,
 		MulticastAddress: c.Options.MulticastAddress,
 	})
 	startDiscovery(peerdiscovery.Settings{
 		Limit:     1,
-		Delay:     20 * time.Millisecond,
+		Delay:     discoveryInterval,
 		TimeLimit: receivePeerDiscoveryTimeLimit,
 		IPVersion: peerdiscovery.IPv6,
 	})
 
 	timer := time.NewTimer(receivePeerDiscoveryTimeout)
 	defer timer.Stop()
+	var collectUntil <-chan time.Time
 	for remaining := 2; remaining > 0; remaining-- {
 		select {
 		case result := <-resultChan:
@@ -2116,6 +2119,13 @@ func (c *Client) discoverReceivePeers() (discoveries []peerdiscovery.Discovered)
 				continue
 			}
 			discoveries = append(discoveries, result.discoveries...)
+			// Give the other family one advertisement interval to join the
+			// dial race. Its full timeout would let a fast public relay win.
+			if remaining > 1 && len(discoveredRelayAddresses(discoveries)) > 0 {
+				collectUntil = time.After(discoveryInterval)
+			}
+		case <-collectUntil:
+			return
 		case <-timer.C:
 			log.Debug("peer discovery timed out")
 			return
@@ -2164,7 +2174,10 @@ func (c *Client) Receive() (err error) {
 	c.setReceiveStatus(receiveStatusConnecting)
 	var route relayControlResult
 	senderHosted := false
-	if c.senderRelayAddress.IsValid() && !isIPset && !c.Options.OnlyLocal {
+	// The local sender expects the transfer handshake immediately. Only the
+	// external route answers the local address probe forced by --testing.
+	forceProbe := c.Options.TestFlag && !c.Options.OnlyLocal && !isIPset
+	if c.senderRelayAddress.IsValid() && !isIPset && !c.Options.OnlyLocal && !forceProbe {
 		route, err = c.connectSenderHostedRelay()
 		if err == nil {
 			log.Debugf("connected to the sender-hosted relay at %v", c.senderRelayAddress)
@@ -2179,7 +2192,7 @@ func (c *Client) Receive() (err error) {
 	}
 	switch {
 	case senderHosted:
-	case !c.Options.DisableLocal && !isIPset:
+	case !c.Options.DisableLocal && !isIPset && !forceProbe:
 		log.Debug("racing peer discovery with the public relay")
 		route, usingLocal, err = c.connectReceiverRelayControl(c.Options.RelayAddress6, c.Options.RelayAddress)
 	default:
@@ -2203,10 +2216,10 @@ func (c *Client) Receive() (err error) {
 	log.Debugf("banner: %s", route.banner)
 	banner := route.banner
 
-	if c.Options.TestFlag {
+	if forceProbe {
 		log.Debugf("TEST FLAG ENABLED, TESTING LOCAL IPS")
 	}
-	if c.Options.TestFlag || (!usingLocal && !c.Options.DisableLocal && !isIPset && !senderHosted) {
+	if forceProbe || (!usingLocal && !c.Options.DisableLocal && !isIPset && !senderHosted) {
 		// ask the sender for their local ips and port
 		// and try to connect to them
 		var ips []string
