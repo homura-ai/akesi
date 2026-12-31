@@ -2078,6 +2078,10 @@ func (c *Client) discoverReceivePeers() (discoveries []peerdiscovery.Discovered)
 	}()
 
 	startDiscovery := func(settings peerdiscovery.Settings) {
+		// Senders advertise continuously. Listen passively so a receiver
+		// can hear same-host senders without counting its own probe.
+		settings.AllowSelf = true
+		settings.DisableBroadcast = true
 		settings.StopChan = stopDiscovery
 		discover := peerDiscover
 		go func() {
@@ -2091,14 +2095,12 @@ func (c *Client) discoverReceivePeers() (discoveries []peerdiscovery.Discovered)
 
 	startDiscovery(peerdiscovery.Settings{
 		Limit:            1,
-		Payload:          []byte("ok"),
 		Delay:            20 * time.Millisecond,
 		TimeLimit:        receivePeerDiscoveryTimeLimit,
 		MulticastAddress: c.Options.MulticastAddress,
 	})
 	startDiscovery(peerdiscovery.Settings{
 		Limit:     1,
-		Payload:   []byte("ok"),
 		Delay:     20 * time.Millisecond,
 		TimeLimit: receivePeerDiscoveryTimeLimit,
 		IPVersion: peerdiscovery.IPv6,

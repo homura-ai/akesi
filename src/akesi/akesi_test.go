@@ -259,6 +259,27 @@ func TestFailedPakeConfirmationDoesNotActivateSecureChannel(t *testing.T) {
 	}
 }
 
+func TestDiscoverReceivePeersSameHost(t *testing.T) {
+	oldDiscover := peerDiscover
+	defer func() { peerDiscover = oldDiscover }()
+	peerDiscover = func(settings ...peerdiscovery.Settings) ([]peerdiscovery.Discovered, error) {
+		// A receiver's own probe would consume the one-peer limit.
+		if !settings[0].AllowSelf || !settings[0].DisableBroadcast {
+			return nil, nil
+		}
+		host := "127.0.0.1"
+		if settings[0].IPVersion == peerdiscovery.IPv6 {
+			host = "::1"
+		}
+		return []peerdiscovery.Discovered{{Address: host, Payload: []byte("croc19121")}}, nil
+	}
+
+	c := &Client{stop: newStop(context.Background())}
+	defer c.clearReceiveStatus()
+	assert.ElementsMatch(t, []string{"127.0.0.1:19121", "[::1]:19121"},
+		discoveredRelayAddresses(c.discoverReceivePeers()))
+}
+
 func TestDiscoverReceivePeersTimesOut(t *testing.T) {
 	oldDiscover := peerDiscover
 	oldTimeout := receivePeerDiscoveryTimeout
